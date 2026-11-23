@@ -15,9 +15,7 @@ cur_dir = os.path.dirname(__file__)
 project_root_dir = os.path.dirname(cur_dir)
 json_schema_files_dir = os.path.join(project_root_dir, 'cases', 'jsonfiles')
 
-
 # logger.debug(f'{json_schema_files_dir=}')
-
 
 def file_from_dir(root_dir=cur_dir, filename='') -> str | None:
     """
@@ -69,8 +67,7 @@ def schema_from_jsonfile(json_schema_file_name) -> dict:
     except json.JSONDecodeError as err:
         err_msg = f'Invalid JSON schema file {json_schema_file_fullpath}: {err}'
         logger.error(err_msg)
-        # raise ValueError(err_msg)
-        return
+        raise ValueError(err_msg)
     return schema
 
 
@@ -84,14 +81,14 @@ def jsonschema_validate(response_data=None, schema: dict = None, request_info: d
         params_dict = None
         payload_dict = None
         payload_str = None
-    if isinstance(schema, str):
-        try:
-            schema = json.loads(schema)
-        except Exception as err:
-            logger.error(err)
     msg = ''
     try:
+        if isinstance(schema, str):
+            schema = json.loads(schema)
         validate(response_data, schema)
+    except json.JSONDecodeError as err:
+        logger.error(err)
+        msg += f"invalid json schema string：\n{err}"
     except SchemaError as err:
         msg += "schema error：\n：Error Location: {}\n".format(" --> ".join(str(x) for x in err.path))
         msg += "prompt msg：{}".format(err.message)
@@ -110,7 +107,7 @@ def jsonschema_validate(response_data=None, schema: dict = None, request_info: d
             msg += f'\n---------------\ndata_type: {request_info.get("data_type")}'
             msg += f'\n---------------\nstatus_code: {request_info.get("status_code")}'
         msg += f'\n---------------\nparams_dict: {params_dict}'
-        if params_dict:
+        if isinstance(params_dict, dict) and params_dict:
             params_urlencode = parse.urlencode(params_dict, doseq=True)
             msg += f'\n---------------\nparams_urlencode: ?{params_urlencode}'
         msg += f'\n---------------\npayload_dict: {payload_dict}'
@@ -139,7 +136,7 @@ def jsonschema_validate(response_data=None, schema: dict = None, request_info: d
                 attachment_type=allure.attachment_type.TEXT,
                 extension="txt",
             )
-        return check_result
+    return check_result
 
 
 if __name__ == '__main__':

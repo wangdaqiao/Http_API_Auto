@@ -23,22 +23,26 @@ for x in [logs_dir, allure_xml_dir]:
 
 yml_file = os.path.join(cur_dir, 'config.yaml')
 with open(yml_file, 'r', encoding='utf-8') as f:
-    dct = yaml.load(f.read(), Loader=yaml.FullLoader)
+    dct = yaml.safe_load(f)
 run_env_from_sys_argv = os.environ.get('run_env')
 if run_env_from_sys_argv:
-    env_name = run_env_from_sys_argv
+    env_name = run_env_from_sys_argv.lower()
 else:
-    env_name = dct.get('run_env', 'test')
-    os.environ['run_env'] = env_name
+    env_name = dct.get('run_env', 'test').lower()
+os.environ['run_env'] = env_name
 
-assert env_name.lower() in ['test', 'prod'], f'{env_name=}'
+assert env_name in ['test', 'prod'], f'{env_name=}'
 
 is_CI_server = dct.get('is_CI_server', False)
+skip_urls = dct.get('skip_urls') or []
+alert_mention = dct.get('alert_mention') or ''
+allure_report_base_url = (dct.get('allure_report_base_url') or '').rstrip('/')
 
 case_pytest_lst = dct.get('case_pytest_lst', [])
 env_info = dct.get(env_name)
 priorities = dct.get('priorities', ['p0'])
 priorities = env_info.get('priorities', priorities)
+skip_urls = env_info.get('skip_urls', skip_urls) or []
 
 base_url = env_info.get('base_url')
 username = env_info.get('username')

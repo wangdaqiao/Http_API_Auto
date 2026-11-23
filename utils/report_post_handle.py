@@ -40,7 +40,7 @@ def analyze_allure_report(allure_xml_dir="report/xml"):
         with open(jsonfile, 'r', encoding='utf-8') as f:
             jdata = json.load(f)
         status_case = jdata.get('status')
-        history_id = jdata.get('historyId')
+        history_id = jdata.get('historyId') or jdata.get('uuid') or jdata.get('fullName')
         if 'status' not in case_result_dct[history_id]:
             case_result_dct[history_id]['status'] = []
             case_result_dct[history_id]['fullName'] = jdata.get('name')
@@ -53,21 +53,21 @@ def analyze_allure_report(allure_xml_dir="report/xml"):
         case_name = case_dct.get('fullName')
         status_case_lst = case_dct.get('status')
         result_dct['total_times'] += 1
-        if any('passed' == x for x in status_case_lst):
+        if 'passed' in status_case_lst:
             result_dct['passed_times'] += 1
-        elif all('failed' == x for x in status_case_lst):
+            if len(set(status_case_lst)) > 1:
+                result_dct['retry_ok_times'] += 1
+                retry_passed_case_names.append(case_name)
+        elif all(x == 'failed' for x in status_case_lst):
             result_dct['failed_times'] += 1
             failed_broken_only_case_names.append(case_name)
-        elif all(x in ['broken', 'failed'] for x in status_case_lst):
+        elif any(x in ('broken', 'failed') for x in status_case_lst):
             result_dct['broken_times'] += 1
             failed_broken_only_case_names.append(case_name)
-        elif any(x in ['broken', 'skipped'] for x in status_case_lst):
+        elif 'skipped' in status_case_lst:
             result_dct['skipped_times'] += 1
-        if 'unknown' in status_case_lst:
+        else:
             result_dct['unknown_times'] += 1
-        if 'passed' in status_case_lst and len(set(status_case_lst)) > 1:
-            result_dct['retry_ok_times'] += 1
-            retry_passed_case_names.append(case_name)
 
     if len(retry_passed_case_names) > 4:
         retry_passed_case_names = retry_passed_case_names[:4]
@@ -90,9 +90,10 @@ def report_by_status_code_response_time(csv_rootdir=None, api_issue_html=None):
         logger.warning(f'no csv file found in "{csv_rootdir}", return None')
         return
     df = common_funs.csv_to_df(csv_lst)
-    html_code = common_funs.df_to_html(df)
-    with open(api_issue_html, 'w', encoding='utf-8') as fw:
-        fw.write(html_code)
+    if api_issue_html:
+        html_code = common_funs.df_to_html(df)
+        with open(api_issue_html, 'w', encoding='utf-8') as fw:
+            fw.write(html_code)
     return df
 
 
@@ -142,16 +143,19 @@ def allure_report_send_alert(allure_xml_dir=None, csv_rootdir=None):
     if failed_case_number > 0 or broken_case_number > 0:
         logger.debug('Some api case failed or broken')
         all_api_good = False
-        msg_text = r'<@jianwang>. ' + msg_text + '-' * 25 + '\n'
+        mention_prefix = f'{base_config.alert_mention}. ' if base_config.alert_mention else ''
+        msg_text = mention_prefix + msg_text + '-' * 25 + '\n'
+        fail_parts = []
         if failed_case_number:
-            msg_text += f'{failed_case_number} always failed'
+            fail_parts.append(f'{failed_case_number} always failed')
         if broken_case_number:
-            msg_text += f', {broken_case_number} always broken'
-        msg_text += f'. The Failed/Broken cases are:\n'
+            fail_parts.append(f'{broken_case_number} always broken')
+        msg_text += ', '.join(fail_parts) + '. The Failed/Broken cases are:\n'
         msg_text += cases_result.get('failed_broken_only_case_name')
     msg_text += '\n' + '-' * 25
     msg_text += f'\nThe Server: {base_config.base_url} user account: {base_config.username}, run api autotest on: {socket.gethostname()} {myip}'
-    msg_text += f'\nFor details: https://allure.testxxx.com/allure_html_api/{date_hour_minute_str}/\n'
+    if base_config.allure_report_base_url:
+        msg_text += f'\nFor details: {base_config.allure_report_base_url}/{date_hour_minute_str}/\n'
     logger.info(f'{myip=} {all_api_good=}')
     api_issues_html_dir = os.path.join(project_root_dir, 'report', 'api_issues')
     if not os.path.exists(api_issues_html_dir):

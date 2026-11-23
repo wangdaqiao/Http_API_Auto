@@ -59,7 +59,7 @@
 - [write_csv.py](utils/write_csv.py)：辅助模块，记录 Http API 请求数据到 .csv 文件  
 ---
 ### 用法
-1. 安装 Python 3.7+
+1. 安装 Python 3.10+
 2. 下载代码。
 3. 在当前文件夹中，运行 `pip install -r requirement.txt` 安装依赖包
 4. 通过[“allure2”](https://github.com/allure-framework/allure2)安装 allure 2.1.38+
@@ -96,7 +96,7 @@
 
 
 6. ***Q: 某些接口仅允许某个测试账号才执行，该如何处理？***  
-  如果某些接口只允许某个账号身份登录才运行，可修改`run_env`字段，其默认值为 `all`，表示所有用户都运行。如果改成`abcd@yourapp.info`，则表示仅测试账号为`abcd@yourapp.info`时才运行。  
+  如果某些接口只允许某个账号身份登录才运行，可修改`test_account`字段，其默认值为 `all`，表示所有用户都运行。如果改成`abcd@yourapp.info`，则表示仅测试账号为`abcd@yourapp.info`时才运行。  
 
 
 7. ***Q: 如何提取响应数据为变量，供之后的接口用例所使调用？***  

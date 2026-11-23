@@ -36,11 +36,11 @@ def cases_from_csvfile(csvfile, username=None) -> list:
             ......
     """
     df = pd.read_csv(csvfile, index_col=False, keep_default_na=False, on_bad_lines='skip', encoding='utf-8')
-    # df.drop_duplicates(subset=['request_url', 'payload'], inplace=True)
     if 'page_url' in df.columns:
         df.drop(['page_url', ], axis=1, inplace=True)
     df.reset_index(drop=True, inplace=True)
     priorities = base_config.priorities
+    skip_urls = base_config.skip_urls
     data_total = list()
     for index, row in df.iterrows():
         request_url = row['request_url']
@@ -70,17 +70,29 @@ def cases_from_csvfile(csvfile, username=None) -> list:
         # logger.debug(f'{status_code=} {type(status_code)}')
         if not status_code:
             row['status_code'] = [200, ]
-        else:
-            if isinstance(status_code, int):
-                row['status_code'] = [status_code, ]
-            elif isinstance(status_code, str):
-                tmp = literal_eval(status_code)
-                if isinstance(tmp, int):
-                    row['status_code'] = [tmp,]
-                elif isinstance(tmp, list):
-                    row['status_code'] = tmp
+        elif isinstance(status_code, int):
+            row['status_code'] = [status_code, ]
+        elif isinstance(status_code, str):
+            try:
+                tmp = literal_eval(status_code.strip())
+            except (ValueError, SyntaxError) as err:
+                err_msg = (f'Invalid status_code "{status_code}" in {csvfile} '
+                           f'row {index + 2} (url: {request_url}): {err}')
+                logger.error(err_msg)
+                raise ValueError(err_msg) from err
+            if isinstance(tmp, int):
+                row['status_code'] = [tmp, ]
+            elif isinstance(tmp, (list, tuple)):
+                row['status_code'] = list(tmp)
             else:
-                logger.error(f'unknown status code, please check again. {status_code=}')
+                err_msg = (f'Unsupported status_code "{status_code}" (parsed as {type(tmp).__name__}) '
+                           f'in {csvfile} row {index + 2} (url: {request_url}), expected int or list of ints.')
+                logger.error(err_msg)
+                raise ValueError(err_msg)
+        else:
+            err_msg = f'unknown status code in {csvfile} row {index + 2} (url: {request_url}): {status_code!r}'
+            logger.error(err_msg)
+            raise ValueError(err_msg)
         # logger.debug(f'{row["status_code"]}=')
         data_type = row.get('data_type')
         if not data_type:
@@ -90,8 +102,7 @@ def cases_from_csvfile(csvfile, username=None) -> list:
                 row['data_type'] = 'json'
             else:
                 row['data_type'] = 'data'
-        skip_urls = ['/users/updateBasicInfo', ]
-        if any(x in request_url for x in skip_urls):
+        if skip_urls and any(x in request_url for x in skip_urls):
             continue
         row.drop('method', inplace=True)
         # logger.debug(f'{row=}')

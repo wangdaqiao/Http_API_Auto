@@ -45,7 +45,7 @@ def generate_environment_propertiesfile(folder=None):
     # environment_info += f'\nPython_Version = 3.10'
     # environment_info += f'\nallure_Version = 2.17'
     file_path = os.path.join(folder, 'environment.properties')
-    with open(file_path, 'w') as fw:
+    with open(file_path, 'w', encoding='utf-8') as fw:
         fw.write(environment_info)
 
 

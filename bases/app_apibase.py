@@ -23,9 +23,6 @@ except OverflowError:
     csv.field_size_limit(2147483647)
 
 session_dct = dict()
-# 保护 session_dct 写入的互斥锁：pytest-xdist --dist=loadfile 模式下，同一进程内
-# 多个线程可能同时发现 session_dct[username] 为 None，并发调用 login_session()，
-# 造成双重登录和 session 覆盖。加锁确保同一用户只登录一次。
 _session_lock = threading.Lock()
 
 
@@ -33,8 +30,9 @@ class AppApiBase(object):
     """
     OurApp Api Base
     """
-    def __init__(self, url='', params_dict=None, payload_dict=None, http_method='get', data_type=None, files=None,
-                 username=None, password=None, need_login=False):
+    def __init__(self, url='', params_dict=None, payload_dict=None, 
+                 http_method='get', data_type=None, files=None,
+                 username=None, password=None, need_login=None):
         self.request_url = url
         if url.lower().startswith(r'http://') or url.lower().startswith(r'https://'):
             self.full_url = url
@@ -42,12 +40,9 @@ class AppApiBase(object):
             self.full_url = urljoin(base_config.base_url, url)
         self.username = username if username else base_config.username
         self.password = password if password else base_config.password
-        self.need_login = need_login if need_login else base_config.need_login
+        self.need_login = base_config.need_login if need_login is None else need_login
         self.headers = {'Content-Type': 'application/json', 'charset': 'UTF-8'}
         # logger.info(f'{self.username=}  {self.password=}')
-        # 用锁保护"检查-登录-写入"三步，防止多线程并发时同一用户被重复登录：
-        # 线程 A 和线程 B 同时发现 session_dct[username] 为 None，若无锁，
-        # 两者都会调用 login_session()，后者的 session 会覆盖前者，造成 session 错乱。
         with _session_lock:
             if not session_dct.get(self.username):
                 logger.debug(f'class session for {self.username} is None')
@@ -73,7 +68,6 @@ class AppApiBase(object):
             self.headers['Content-Type'] = 'application/x-www-form-urlencoded'
         self.files = files
 
-    # @staticmethod
     def login_session(self, username=None, password=None):
         """
         create a login requests session for a user.
@@ -86,10 +80,15 @@ class AppApiBase(object):
         if not self.need_login:
             return session
         # TODO:  Please Improve the login section, usually need to update headers as required
-        response = session.request("POST", login_url_full, json=payload, headers=self.headers, verify=False)
+        response = session.request("POST", login_url_full, json=payload, 
+                                   headers=self.headers, timeout=5, verify=False)
         cookies = response.cookies.get_dict()
         if cookies:
-            session.headers.update({'csrf-token': cookies['session']})
+            if 'session' in cookies:
+                session.headers.update({'csrf-token': cookies['session']})
+            else:
+                logger.warning(f'Login response cookies do not contain "session" key: {cookies}')
+                raise RuntimeError(f'Login failed for user "{username}": "session" cookie not found in response cookies: {cookies}')
             return session
         else:
             logger.error(f'Login failed for user "{username}": no cookie returned. '
@@ -126,7 +125,7 @@ class AppApiBase(object):
         else:
             raise ValueError('Optional keyword data_type only be ["params", "json", "data", "file"]')
         if self.files:
-            self.headers.pop('Content-Type')
+            self.headers.pop('Content-Type', None)
         request_info_dct = {}
         try:
             r = session_dct.get(self.username).request(url=self.full_url,
@@ -146,7 +145,7 @@ class AppApiBase(object):
             tmp_dct = {}
             try:
                 response_json = r.json()
-            except Exception as err:
+            except (requests.exceptions.JSONDecodeError, ValueError) as err:
                 response_json = {'response_text': r.text}
                 logger.exception(f'json loads failed.')
                 logger.error(f'full_url: {self.full_url}')
@@ -157,7 +156,7 @@ class AppApiBase(object):
                 logger.error(f'{json_failed_error_msg=}')
                 tmp_dct['error_request'] = json_failed_error_msg
             if status_code != 200:
-                logger.warning(f'waring: request status_code is {status_code}.')
+                logger.warning(f'warning: request status_code is {status_code}.')
             logger.info(f'full_url: {self.full_url}')
             logger.info(f'params_dct: {self.params_dict}')
             logger.info(f'http_method: {self.http_method}')

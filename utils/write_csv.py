@@ -17,7 +17,7 @@ def record_request_csv(csvfile_path=None, csv_row_data: dict=None, csv_headers: 
         logger.error('csvfile_path is None')
         return
     try:
-        need_header = not os.path.exists(csvfile_path)
+        need_header = (not os.path.exists(csvfile_path)) or os.path.getsize(csvfile_path) == 0
         with open(csvfile_path, "a", encoding='utf-8', newline='') as csvfile:
             writer = csv.DictWriter(csvfile, fieldnames=csv_headers, extrasaction='ignore')
             if need_header:

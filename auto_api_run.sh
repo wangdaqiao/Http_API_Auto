@@ -18,8 +18,8 @@ echo ${CUR_DIR}
 cd ${CUR_DIR}
 # git pull
 git fetch --all
-git reset --hard origin/PROD
 git switch PROD
+git reset --hard origin/PROD
 echo "git pull completed."
 
 echo "step 3: sync .yaml file from s3"
@@ -45,19 +45,14 @@ cd ${CUR_DIR}
 date
 python3 run_api_cases.py $1
 
-echo "step 5: back report_xml data and delete too old log/report files"
-# cd ${CUR_DIR}/report
-# DATE_MIN=$(date +%Y%m%d-%H%M)
-# tar -czf report_xml_${DATE_MIN}.tar.gz xml/
-
-
+echo "step 5: delete too old log/report files"
 echo "delete logs/backed reports files which older than 15 day"
-find ${CUR_DIR}/logs/ -maxdepth 2 -mtime +15 -type d |xargs rm -rf
-find ${CUR_DIR}/report/ -maxdepth 2 -mtime +15 -type d |xargs rm -rf
+find "${CUR_DIR}/logs/" -mindepth 1 -maxdepth 2 -mtime +15 -type d -print0 | xargs -0 -r rm -rf
+find "${CUR_DIR}/report/" -mindepth 1 -maxdepth 2 -mtime +15 -type d -print0 | xargs -0 -r rm -rf
 echo "delete too old reports html files"
-find /home/ubuntu/www/allure_html_api -maxdepth 2 -mtime +31 -type d | xargs rm -rf
-find /home/ubuntu/www/report -maxdepth 2 -mtime +31 -type f | xargs rm -f
-find /home/ubuntu/www/report_api_issue -maxdepth 2 -mtime +31 -type f | xargs rm -f
+find /home/ubuntu/www/allure_html_api -mindepth 1 -maxdepth 2 -mtime +31 -type d -print0 | xargs -0 -r rm -rf
+find /home/ubuntu/www/report -mindepth 1 -maxdepth 2 -mtime +31 -type f -print0 | xargs -0 -r rm -f
+find /home/ubuntu/www/report_api_issue -mindepth 1 -maxdepth 2 -mtime +31 -type f -print0 | xargs -0 -r rm -f
 # aws s3 sync logs s3://htm-test/wangjian/logs --delete
 date
 echo 'Done'

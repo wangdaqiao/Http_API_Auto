@@ -112,7 +112,6 @@ def str_vars_to_obj(text: str = '', vars_dct: dict | None = None) -> Any:
     try:
         return json.loads(string_text)
     except json.decoder.JSONDecodeError as err:
-        # json.loads 失败不代表数据有误（可能是 Python 字面量如单引号 dict），降级继续尝试。
         logger.error(f'json.loads failed: {err}, try literal_eval instead. {text=} {string_text=}')
     try:
         return literal_eval(string_text)
@@ -127,7 +126,7 @@ def preprocess_send_request(case_data, username=None, password=None, vars_dct=No
     Preprocess a case(dict built from csv): substitute ${var}, parse params/payload, then send the HTTP request.
 
     Args:
-        case_data (dict): one case dict, see utils/csv_parse.csv_to_cases.
+        case_data (dict): one case dict, see utils/csv_parse.cases_from_csvfile.
         username/password: override the account from config/config.yaml.
         vars_dct (dict): variables extracted by previous apis, used for ${var} substitution.
         caller_file: 调用方文件名。
@@ -177,8 +176,10 @@ def preprocess_send_request(case_data, username=None, password=None, vars_dct=No
         if upload_file_path:
             upload_file_handler = open(upload_file_path, 'rb')
             files = {'file': (os.path.basename(upload_file_path), upload_file_handler)}
-        obj = AppApiBase(url=request_url, http_method=http_method, data_type=data_type, params_dict=params_dict,
-                         payload_dict=payload_dict, files=files, username=username, password=password)
+        obj = AppApiBase(url=request_url, http_method=http_method, 
+                         data_type=data_type, params_dict=params_dict,
+                         payload_dict=payload_dict, files=files, 
+                         username=username, password=password)
         request_info = obj.http_request(called_py=called_py)
     finally:
         if upload_file_handler:
@@ -187,13 +188,6 @@ def preprocess_send_request(case_data, username=None, password=None, vars_dct=No
                          'payload_dct': payload_dict,
                          }
                         )
-    # request_info 结构示例：
-    # {'request_url': '/v1/post/form', 'method': 'POST', 'data_type': 'data',
-    #  'params': '{"q": "hello"}', 'params_dct': {'q': 'hello'},
-    #  'payload': '{"name": "John", "age": 19}', 'payload_dct': {'name': 'John', 'age': 19},
-    #  'request_length': 38, 'status_code': 200,
-    #  'response_data': {'name': 'Jane', 'age': '19', 'message': 'Welcome, you are beautiful.'},
-    #  'response_length': 130, 'response_time': 0.030427, 'finish_time': '20240417-18:29:09'}
     return request_info
 
 
@@ -252,12 +246,15 @@ class TestSuite:
         assert bb == 'abcd@aa.info'
 
     def test_03(self):
-        payload_str = '{"recipients":[{"username":"${mail_receiver}","name":"testmail"}],"message":"somethingoptionalmessage","configuration":"{\\"currentStep\\":2,\\"userId\\":\\"${userId}\\",\\"singleCompany\\":true}}","company":"Microsoft","titles":"JavaDeveloper"}'
+        payload_str = '{"recipients":[{"username":"${mail_receiver}","name":"testmail"}],"message":"something optional message","configuration":"{\\"currentStep\\":2,\\"userId\\":\\"${userId}\\",\\"singleCompany\\":true}}","company":"Microsoft","titles":"JavaDeveloper"}'
         vars_dct = {'userId': 'abcd1234', 'firstname': 'T', 'history_id': 422776, 'mail_receiver': 'cdccdd@ccc.inf'}
         cc = str_vars_to_obj(text=payload_str, vars_dct=vars_dct)
         # logger.debug(cc)
         logger.debug(f'return {cc}')
         logger.debug(type(cc))
+        assert isinstance(cc, dict)
+        assert cc['recipients'] == [{'username': 'cdccdd@ccc.inf', 'name': 'testmail'}]
+        assert 'abcd1234' in cc['configuration']
 
     def test_04(self):
         payload_str = '[]'
@@ -270,10 +267,8 @@ class TestSuite:
     def test_05(self):
         data_str = '${not_exist_username}'
         vars_dct = {}
-        ee = str_vars_to_obj(text=data_str, vars_dct=vars_dct)
-        logger.debug(f'return {ee}')
-        logger.debug(type(ee))
-        assert ee is None
+        with pytest.raises(pytest.skip.Exception):
+            str_vars_to_obj(text=data_str, vars_dct=vars_dct)
 
     def test_06(self):
         vars_dct = {'userId': 'abcd1234', 'firstname': 'T', 'history_id': 422777, 'mail_receiver': 'cdccdd@ccc.inf'}

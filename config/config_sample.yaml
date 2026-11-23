@@ -3,6 +3,14 @@ run_env: test
 
 is_CI_server: false
 
+# URL substrings to skip during CSV case parsing
+skip_urls:
+    - '/users/updateBasicInfo'
+
+# Alert notification settings
+alert_mention: '<@daqiao>'
+allure_report_base_url: 'https://allure.yourapp.com/allure_html_api'
+
 case_pytest_lst:
     - ['-n', '2', '--dist=loadfile', '-m', 'm1']
 
@@ -14,6 +22,7 @@ test:
     base_url: 'http://127.0.0.1:5000/'
     # priority： case priority to run
     priorities: ['p0', 'p1']
+    need_login : true
     username: 'your_username'
     password: 'your_password'
     admin_account: 'your_admin_account'
@@ -23,6 +32,7 @@ prod:
     base_url: 'https://api.yourapp.com'
     # priority： case priority to run
     priorities: ['p0', 'p1', 'p2']
+    need_login : true
     username: 'your_username'
     password: 'your_password'
     admin_account: 'your_admin_account'

@@ -42,7 +42,7 @@ def setup_module():
 def teardown_module():
     logger.info('teardown_module starts.')
     t2 = time.time()
-    logger.info(f'{base_config.username=}')
+    logger.info(f'{username=}')
     logger.info(f'cost time: {t2 - vars_dct.get("t1")} s')
 
 
@@ -73,7 +73,6 @@ class TestSuite_01_FeatureB_Admin_User(object):
             logger.info(f'before {vars_dct=}')
             # extract_vars 原地写入 vars_dct（返回值就是 vars_dct 本身），无需再 update 一次
             handle_request.extract_vars(response_data=response_data, var_extract=var_extract, vars_dct=vars_dct)
-            logger.info(f'after {vars_dct=}')
             # If any other special process -> TODO
             logger.info(f'extract vars after: {vars_dct=}')
         # step 3: json schema validate

@@ -83,7 +83,7 @@ def find_latest_file(root_dir: str = '', extension_name: str|None = None):
 
     Args:
         root_dir (str): The root directory to search for files. Default is current directory.
-        extension_name (str): The file extension to filter files. Default is '.csv'.
+        extension_name (str): The file extension to filter files. Default is None.
 
     Returns:
         str: The path of the latest modified file, or None if no file is found.
@@ -91,7 +91,7 @@ def find_latest_file(root_dir: str = '', extension_name: str|None = None):
     latest_file = None
     latest_time = datetime(1970, 1, 1)
     for x in filelist_dir(root_dir=root_dir):
-        if extension_name and x.endswith(extension_name):
+        if extension_name is None or x.endswith(extension_name):
             mod_stamptime = os.path.getmtime(x)
             mod_datetime = datetime.fromtimestamp(mod_stamptime)
             # logger.debug(f'{x=}, {mod_stamptime=} {mod_datetime=}')
@@ -124,19 +124,23 @@ def csv_to_df(csv_files: str | list):
     if isinstance(csv_files, str):
         csv_files = [csv_files,]
     logger.info(f'{csv_files=}')
+    keep_cols = ['request_url', 'method', 'status_code', 'params', 'payload', 'response_time', 'finish_time']
     dfs = []
     for csv_file in csv_files:
-        df_tmp = pd.read_csv(csv_file, index_col=False, keep_default_na=False, on_bad_lines='skip')
-        dfs.append(df_tmp)
+        try:
+            df_tmp = pd.read_csv(csv_file, index_col=False, keep_default_na=False, on_bad_lines='skip')
+            if not df_tmp.empty:
+                dfs.append(df_tmp)
+        except pd.errors.EmptyDataError:
+            logger.warning(f'empty csv file skipped: {csv_file}')
+    if not dfs:
+        return pd.DataFrame(columns=keep_cols)
     combined_df = pd.concat(dfs, ignore_index=True)
     # logger.info(f'{len(combined_df)=}')
-    keep_cols = ['request_url', 'method', 'status_code', 'params', 'payload', 'response_time', 'finish_time']
     df1 = combined_df[keep_cols]
     df_final = df1.copy()
-    # df_final['response_time'] = pd.to_numeric(df1['response_time'], errors='coerce')
-    # df_final['status_code'] = pd.to_numeric(df1['status_code'], errors='coerce', downcast='integer')
-    # df_final = df_final.dropna(subset=['status_code'])
-    # df_final['status_code'] = df_final['status_code'].astype(int)
+    df_final['response_time'] = pd.to_numeric(df_final['response_time'], errors='coerce')
+    df_final['status_code'] = pd.to_numeric(df_final['status_code'], errors='coerce').fillna(-1).astype(int)
     df_final = df_final[(df_final['status_code'] != 200) | (df_final['response_time'] > 3.0)]
     df_final = df_final.sort_values(by=['status_code', 'response_time'], ascending=False).head(30)
     return df_final
