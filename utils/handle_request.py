@@ -42,16 +42,19 @@ def _substitute(text: str, vars_dct: dict) -> str:
     Substitute ${var} placeholders in text with the values from vars_dct.
 
     Raises:
-        UnresolvedVariableError: any placeholder has no matching key in vars_dct,
-            or the placeholder itself is malformed (e.g. '${}').
+        UnresolvedVariableError: any placeholder has no matching key in vars_dct.
+        pytest.fail.Exception: placeholder syntax in text is malformed (e.g. '${}' or unescaped '$').
     """
     try:
         return Template(text).substitute(vars_dct)
-    except (KeyError, ValueError) as err:
-        # 只包装"变量缺失 / 占位符非法"这两类预期错误。
-        # 其它异常（例如 vars_dct 误传成 None 的 TypeError）应原样抛出，
-        # 不能被伪装成"变量缺失"后 skip 掉，否则排查方向会被带偏。
+    except KeyError as err:
+        # 仅变量缺失包装为 UnresolvedVariableError，由下游按"上游未提取"做 skip。
         raise UnresolvedVariableError(str(err)) from err
+    except ValueError as err:
+        # 占位符语法错误（如 '${}' 或未转义的 '$100'）属于 CSV 用例编写错误，直接 fail 暴露问题而非 skip。
+        logger.error(f'Malformed placeholder in {text!r}: {err}')
+        pytest.fail(f'Malformed ${{var}} placeholder in: {text!r}, error: {err} '
+                    f'(use "$$" to escape a literal "$")')
 
 
 def request_url_var_to_str(request_url: str = '', vars_dct: dict | None = None) -> str:

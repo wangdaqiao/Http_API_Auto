@@ -7,6 +7,7 @@ import json
 import threading
 from urllib.parse import urljoin
 import datetime
+import urllib3
 import requests
 from loguru import logger
 import csv
@@ -15,6 +16,8 @@ project_root_dir = os.path.dirname(cur_dir)
 sys.path.append(project_root_dir)
 from config import base_config
 from utils import write_csv
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 try:
     csv.field_size_limit(sys.maxsize)
@@ -51,9 +54,9 @@ class AppApiBase(object):
                 logger.debug(f'class session for {self.username} exists already')
         self.params_dict = params_dict
         self.payload_dict = payload_dict
-        self.params_str = json.dumps(params_dict, ensure_ascii=False) if params_dict else None
-        self.payload_str = json.dumps(payload_dict, ensure_ascii=False) if payload_dict else None
-        self.request_length = len(self.payload_str) if self.payload_str else None
+        self.params_str = json.dumps(params_dict, ensure_ascii=False) if params_dict is not None else None
+        self.payload_str = json.dumps(payload_dict, ensure_ascii=False) if payload_dict is not None else None
+        self.request_length = len(self.payload_str) if self.payload_str is not None else None
         self.http_method = http_method.lower()
         if data_type:
             self.data_type = data_type.lower()

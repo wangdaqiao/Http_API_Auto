@@ -5,7 +5,7 @@ echo "step 1: check if it is running"
 ps -ef |grep "python3 run_api_cases.py" |grep -v grep
 if [ $? -eq 0 ]; then
      echo "Api automation is running, kill it"
-     ps -ef |grep "python3 run_api_cases.py" |grep -v grep |awk '{print $2}' |xargs kill -9
+     ps -ef |grep "python3 run_api_cases.py" |grep -v grep |awk '{print $2}' |xargs -r kill -9
      # exit 2
 else
      echo "Api automation not running, start it"
@@ -25,8 +25,8 @@ echo "git pull completed."
 echo "step 3: sync .yaml file from s3"
 cd ${CUR_DIR}
 date
-pip3 install -U -r requirement.txt
 python3 -m pip install -U pip
+pip3 install -U -r requirement.txt
 cd ${CUR_DIR}/config/
 aws s3 cp s3://htm-test/TM-Automation-Tests/API_Automation_PY3/config/config.yaml config.yaml
 if [ $? -eq 0 ]; then
