@@ -61,7 +61,11 @@ class TestSuite_01_FeatureA_APIs(object):
     def test_01_feature_a_api(case_data):
         logger.info(f'test_01_feature_a_api begin. {case_data=}')
         json_schema_file: str = case_data.get('json_schema_file')
-        schema: dict | None = schema_from_jsonfile(json_schema_file) if json_schema_file else None
+        schema: dict | None = (
+            schema_from_jsonfile(json_schema_file, subdir=os.path.basename(cur_dir))
+            if json_schema_file
+            else None
+        )
         status_code_expect_lst = case_data.get('status_code')
         var_extract = case_data.get('var_extract')
         logger.debug(f'extract vars before {vars_dct=}')

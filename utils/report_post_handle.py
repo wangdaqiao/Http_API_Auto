@@ -37,31 +37,34 @@ def analyze_allure_report(allure_xml_dir="report/xml"):
         with open(jsonfile, 'r', encoding='utf-8') as f:
             jdata = json.load(f)
         status_case = jdata.get('status')
+        timestamp = jdata.get('stop') or jdata.get('start') or 0
         history_id = jdata.get('historyId') or jdata.get('uuid') or jdata.get('fullName')
-        if 'status' not in case_result_dct[history_id]:
-            case_result_dct[history_id]['status'] = []
+        if 'attempts' not in case_result_dct[history_id]:
+            case_result_dct[history_id]['attempts'] = []
             case_result_dct[history_id]['fullName'] = jdata.get('name')
-        case_result_dct[history_id]['status'].append(status_case)
+        case_result_dct[history_id]['attempts'].append((timestamp, status_case))
     # logger.debug(len(case_result_dct))
     result_dct = defaultdict(int)
     retry_passed_case_names: list = list()
     failed_broken_only_case_names: list = list()
     for _, case_dct in case_result_dct.items():
         case_name = case_dct.get('fullName')
-        status_case_lst = case_dct.get('status')
+        attempts = sorted(case_dct.get('attempts', []), key=lambda item: item[0])
+        status_case_lst = [status for _, status in attempts]
+        final_status = status_case_lst[-1] if status_case_lst else None
         result_dct['total_times'] += 1
-        if 'passed' in status_case_lst:
+        if final_status == 'passed':
             result_dct['passed_times'] += 1
-            if len(set(status_case_lst)) > 1:
+            if len(status_case_lst) > 1 and any(s != 'passed' for s in status_case_lst[:-1]):
                 result_dct['retry_ok_times'] += 1
                 retry_passed_case_names.append(case_name)
-        elif all(x == 'failed' for x in status_case_lst):
+        elif final_status == 'failed':
             result_dct['failed_times'] += 1
             failed_broken_only_case_names.append(case_name)
-        elif any(x in ('broken', 'failed') for x in status_case_lst):
+        elif final_status == 'broken':
             result_dct['broken_times'] += 1
             failed_broken_only_case_names.append(case_name)
-        elif 'skipped' in status_case_lst:
+        elif final_status == 'skipped':
             result_dct['skipped_times'] += 1
         else:
             result_dct['unknown_times'] += 1
@@ -132,21 +135,27 @@ def allure_report_send_alert(allure_xml_dir=None, csv_rootdir=None):
         msg_text += f', {retry_ok_case_number} failed once and retry passed, they are:\n'
         msg_text += cases_result.get('retry_passed_case_name')
     msg_text += '\n'
-    all_api_good = False
-    if total_case_number == passed_case_number + skipped_case_number + unknown_case_number:
+    all_api_good = (
+        total_case_number > 0
+        and failed_case_number == 0
+        and broken_case_number == 0
+        and unknown_case_number == 0
+    )
+    if all_api_good:
         logger.debug('all api cases work well.')
-        all_api_good = True
         msg_text = 'Good. ' + msg_text
+    elif total_case_number == 0:
+        logger.warning('No API cases were executed.')
+        msg_text = 'Warning: 0 API cases were executed. ' + msg_text
     if failed_case_number > 0 or broken_case_number > 0:
         logger.debug('Some api case failed or broken')
-        all_api_good = False
         mention_prefix = f'{base_config.alert_mention}. ' if base_config.alert_mention else ''
         msg_text = mention_prefix + msg_text + '-' * 25 + '\n'
         fail_parts = []
         if failed_case_number:
-            fail_parts.append(f'{failed_case_number} always failed')
+            fail_parts.append(f'{failed_case_number} failed')
         if broken_case_number:
-            fail_parts.append(f'{broken_case_number} always broken')
+            fail_parts.append(f'{broken_case_number} broken')
         msg_text += ', '.join(fail_parts) + '. The Failed/Broken cases are:\n'
         msg_text += cases_result.get('failed_broken_only_case_name')
     msg_text += '\n' + '-' * 25

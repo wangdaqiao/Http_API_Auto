@@ -118,10 +118,10 @@ class AppApiBase(object):
                              'response_length',
                              'response_time',
                              'finish_time']
-        if self.data_type in ('params', 'json', 'file'):
+        if self.data_type in ('params', 'json'):
             payload_data = None
             payload_json = self.payload_dict
-        elif self.data_type == 'data':
+        elif self.data_type in ('data', 'file'):
             payload_data = self.payload_dict
             payload_json = None
         else:

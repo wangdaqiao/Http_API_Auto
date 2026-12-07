@@ -63,7 +63,11 @@ class TestSuite_01_FeatureB_Admin_User(object):
         # step 1: send http request
         json_schema_file: str = case_data.get('json_schema_file')
         # 仅当 json_schema_file 非空时才加载并校验 json schema；
-        schema: dict | None = schema_from_jsonfile(json_schema_file) if json_schema_file else None
+        schema: dict | None = (
+            schema_from_jsonfile(json_schema_file, subdir=os.path.basename(cur_dir))
+            if json_schema_file
+            else None
+        )
         status_code_expect_lst = case_data.get('status_code')
         var_extract: str = case_data.get('var_extract')
         logger.debug(f'extract vars before {vars_dct=}')

@@ -214,6 +214,12 @@ def extract_vars(response_data=None, var_extract: str = '', vars_dct: dict | Non
         # var_extract 是 csv 里手写的
         pytest.fail(f'invalid var_extract: {var_extract}, json.loads failed: {err}')
         return vars_dct
+    if not isinstance(var_extract_dct, dict):
+        pytest.fail(
+            f'invalid var_extract: {var_extract!r}, expected a JSON object (dict) mapping '
+            f'var_name -> jsonpath, got {type(var_extract_dct).__name__}'
+        )
+        return vars_dct
     for k, v in var_extract_dct.items():
         tmp_lst = jsonpath(response_data, v)
         if tmp_lst:

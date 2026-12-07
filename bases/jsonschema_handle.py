@@ -2,6 +2,7 @@
 # -*- coding: UTF-8 -*-
 
 import os
+from functools import lru_cache
 from jsonschema import validate, SchemaError, ValidationError
 from loguru import logger
 from urllib import parse
@@ -12,36 +13,61 @@ cur_dir = os.path.dirname(__file__)
 project_root_dir = os.path.dirname(cur_dir)
 json_schema_files_dir = os.path.join(project_root_dir, 'cases', 'jsonfiles')
 
-# logger.debug(f'{json_schema_files_dir=}')
 
-def file_from_dir(root_dir=cur_dir, filename='') -> str | None:
+def file_from_dir(root_dir=cur_dir, filename='', subdir: str | None = None) -> str | None:
     """
-    Given a root directory and a filename, searches for the file in the specified directory and its subdirectories.
+    Resolve ``filename`` under ``root_dir`` with the following priority:
+    1. Direct relative path under ``root_dir`` (e.g. ``01_feature_A/_v1_userInfo_GET_200.json``).
+    2. Inside ``root_dir/subdir`` if ``subdir`` is provided.
+    3. Recursive search under ``root_dir`` (sorted deterministically, warning on duplicate basenames).
+    """
+    if not filename or not os.path.isdir(root_dir):
+        if not os.path.isdir(root_dir):
+            logger.warning(f'{root_dir} is not a directory.')
+        return None
+
+    direct_path = os.path.join(root_dir, filename)
+    if os.path.isfile(direct_path):
+        return direct_path
+
+    if subdir:
+        subdir_path = os.path.join(root_dir, subdir, filename)
+        if os.path.isfile(subdir_path):
+            return subdir_path
+
+    matches: list[str] = []
+    for root, dirs, files in os.walk(root_dir, topdown=True):
+        dirs.sort()
+        if filename in files:
+            matches.append(os.path.join(root, filename))
+    if not matches:
+        return None
+    if len(matches) > 1:
+        logger.warning(
+            f'Multiple schema files named {filename!r} found under {root_dir}: {matches}. '
+            f'Using {matches[0]!r}; specify a relative path in CSV to avoid ambiguity.'
+        )
+    return matches[0]
+
+
+@lru_cache(maxsize=256)
+def _load_schema_file(fullpath: str) -> dict:
+    try:
+        with open(fullpath, encoding='utf-8') as fr:
+            return json.load(fr)
+    except json.JSONDecodeError as err:
+        err_msg = f'Invalid JSON schema file {fullpath}: {err}'
+        logger.error(err_msg)
+        raise ValueError(err_msg) from err
+
+
+def schema_from_jsonfile(json_schema_file_name, subdir: str | None = None) -> dict:
+    """
+    Retrieve the schema from a JSON file (with in-memory caching by resolved path).
 
     Args:
-        root_dir (str): The root directory to start the search from. Defaults to the current working directory.
-        filename (str): The name of the file to search for.
-
-    Returns:
-        str: The absolute path of the file if found.
-        None: If the root directory is not a directory.
-    """
-    if os.path.isdir(root_dir):
-        for root, dirs, files in os.walk(root_dir, topdown=True):
-            for name in files:
-                if name == filename:
-                    return os.path.join(root, name)
-    else:
-        logger.warning(f'{root_dir} is not a directory.')
-        return
-
-
-def schema_from_jsonfile(json_schema_file_name) -> dict:
-    """
-    Retrieve the schema from a JSON file.
-
-    Args:
-        json_schema_file_name (str): The name of the JSON schema file.
+        json_schema_file_name (str): Filename or relative path under ``cases/jsonfiles``.
+        subdir (str | None): Optional feature subdirectory to search first.
 
     Returns:
         dict: The loaded schema.
@@ -50,7 +76,7 @@ def schema_from_jsonfile(json_schema_file_name) -> dict:
         FileNotFoundError: if the schema file is not found under the json_schema_files_dir.
         ValueError: if the schema file exists but can not be loaded as valid JSON.
     """
-    json_schema_file_fullpath = file_from_dir(json_schema_files_dir, json_schema_file_name)
+    json_schema_file_fullpath = file_from_dir(json_schema_files_dir, json_schema_file_name, subdir=subdir)
     logger.debug(f'{json_schema_file_fullpath=}')
     if not json_schema_file_fullpath:
         err_msg = (f'{json_schema_file_name} is not found under {json_schema_files_dir}. '
@@ -58,14 +84,7 @@ def schema_from_jsonfile(json_schema_file_name) -> dict:
                    f'If no json schema validation is expected, leave the json_schema_file cell empty.')
         logger.error(f'{json_schema_file_name} file is not exists')
         raise FileNotFoundError(err_msg)
-    try:
-        with open(json_schema_file_fullpath, encoding='utf-8') as fr:
-            schema = json.load(fr)
-    except json.JSONDecodeError as err:
-        err_msg = f'Invalid JSON schema file {json_schema_file_fullpath}: {err}'
-        logger.error(err_msg)
-        raise ValueError(err_msg)
-    return schema
+    return _load_schema_file(os.path.abspath(json_schema_file_fullpath))
 
 
 def format_request_response(request_info: dict | None = None, response_data=None) -> str:
