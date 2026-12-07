@@ -44,6 +44,7 @@ def teardown_module():
     t2 = time.time()
     logger.info(f'{username=}')
     logger.info(f'cost time: {t2 - vars_dct.get("t1")} s')
+    common_funs.remove_file_logger(logfile)
 
 
 # @pytest.mark.flaky(reruns=1, reruns_delay=3)

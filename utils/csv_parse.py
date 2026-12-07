@@ -35,58 +35,63 @@ def cases_from_csvfile(csvfile, username=None) -> list:
             - 'status_code' (list): The expected status code(s) for the test case.
             ......
     """
-    df = pd.read_csv(csvfile, index_col=False, keep_default_na=False, on_bad_lines='skip', encoding='utf-8')
+    df = pd.read_csv(csvfile, index_col=False, keep_default_na=False, on_bad_lines='warn', encoding='utf-8')
     if 'page_url' in df.columns:
         df.drop(['page_url', ], axis=1, inplace=True)
     df.reset_index(drop=True, inplace=True)
     priorities = base_config.priorities
     skip_urls = base_config.skip_urls
+    current_run_env = (os.environ.get('run_env') or base_config.env_name).strip().lower()
     data_total = list()
     for index, row in df.iterrows():
-        request_url = row['request_url']
-        if request_url.startswith('#'):
+        request_url = str(row.get('request_url', '')).strip()
+        if not request_url or request_url.startswith('#'):
             continue
-        http_method = row['method'].lower()
+        row['request_url'] = request_url
+        http_method = str(row.get('method', '')).strip().lower()
         row['http_method'] = http_method
         row['case_id'] = f"{index}_{request_url}_{http_method}"
         # filter priority
-        priority_str = row.get('priority', 'p1')
+        priority_str = str(row.get('priority', '')).strip() or 'p1'
         if priority_str not in priorities:
             # logger.debug(f'only run priority: {priorities}. Current case priority is:{priority_str}')
             continue
         # filter run_env
-        run_env_from_sys_argv = os.environ.get('run_env')
-        run_env_from_csv = row.get('run_env', 'all')
-        if run_env_from_csv.lower() != 'all' and run_env_from_sys_argv != run_env_from_csv:
-            logger.debug(f'{run_env_from_csv=}, {run_env_from_sys_argv=}')
+        run_env_from_csv = (str(row.get('run_env', '')).strip() or 'all').lower()
+        if run_env_from_csv != 'all' and current_run_env != run_env_from_csv:
+            logger.debug(f'{run_env_from_csv=}, {current_run_env=}')
             continue
         # filter test account
-        test_account = row.get('test_account', 'all')
+        test_account = str(row.get('test_account', '')).strip() or 'all'
         if test_account.lower() != 'all' and test_account != username:
             logger.debug(f'{test_account=}, {username=}')
             continue
         # status code
         status_code = row.get('status_code')
+        if isinstance(status_code, str):
+            status_code = status_code.strip()
         # logger.debug(f'{status_code=} {type(status_code)}')
-        if not status_code:
+        if not status_code and status_code != 0:
             row['status_code'] = [200, ]
-        elif isinstance(status_code, int):
+        elif isinstance(status_code, int) and not isinstance(status_code, bool):
             row['status_code'] = [status_code, ]
         elif isinstance(status_code, str):
             try:
-                tmp = literal_eval(status_code.strip())
+                tmp = literal_eval(status_code)
             except (ValueError, SyntaxError) as err:
                 err_msg = (f'Invalid status_code "{status_code}" in {csvfile} '
                            f'row {index + 2} (url: {request_url}): {err}')
                 logger.error(err_msg)
                 raise ValueError(err_msg) from err
-            if isinstance(tmp, int):
+            if isinstance(tmp, int) and not isinstance(tmp, bool):
                 row['status_code'] = [tmp, ]
-            elif isinstance(tmp, (list, tuple)):
+            elif isinstance(tmp, (list, tuple)) and tmp and all(
+                isinstance(x, int) and not isinstance(x, bool) for x in tmp
+            ):
                 row['status_code'] = list(tmp)
             else:
                 err_msg = (f'Unsupported status_code "{status_code}" (parsed as {type(tmp).__name__}) '
-                           f'in {csvfile} row {index + 2} (url: {request_url}), expected int or list of ints.')
+                           f'in {csvfile} row {index + 2} (url: {request_url}), expected int or non-empty list of ints.')
                 logger.error(err_msg)
                 raise ValueError(err_msg)
         else:
@@ -94,7 +99,7 @@ def cases_from_csvfile(csvfile, username=None) -> list:
             logger.error(err_msg)
             raise ValueError(err_msg)
         # logger.debug(f'{row["status_code"]}=')
-        data_type = row.get('data_type')
+        data_type = str(row.get('data_type', '')).strip()
         if not data_type:
             if http_method in ('get', 'delete'):
                 row['data_type'] = 'params'
@@ -102,6 +107,8 @@ def cases_from_csvfile(csvfile, username=None) -> list:
                 row['data_type'] = 'json'
             else:
                 row['data_type'] = 'data'
+        else:
+            row['data_type'] = data_type
         if skip_urls and any(x in request_url for x in skip_urls):
             continue
         row.drop('method', inplace=True)

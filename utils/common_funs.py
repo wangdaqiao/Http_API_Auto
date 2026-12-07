@@ -50,6 +50,22 @@ def add_file_logger(logfile: str, level: str = 'INFO', enqueue: bool = True) -> 
     return handler_id
 
 
+def remove_file_logger(logfile: str) -> None:
+    """
+    Remove the loguru file handler previously registered for ``logfile`` via
+    ``add_file_logger``, leaving all other handlers untouched.
+    """
+    normalized_logfile = os.path.normcase(os.path.abspath(logfile))
+    handler_id = _registered_logfile_handlers.pop(normalized_logfile, None)
+    if handler_id is None:
+        return
+    try:
+        logger.remove(handler_id)
+    except ValueError:
+        # Handler was already removed externally; ignore safely.
+        pass
+
+
 def get_host_ip() -> str:
     """
     Return the IP address of the host.

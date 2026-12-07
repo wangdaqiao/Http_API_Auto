@@ -17,7 +17,8 @@ sys.path.append(project_root_dir)
 from config import base_config
 from utils import write_csv
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+if not base_config.verify_ssl:
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 try:
     csv.field_size_limit(sys.maxsize)
@@ -76,15 +77,16 @@ class AppApiBase(object):
         create a login requests session for a user.
         """
         # login_url_full = "https://api.testxxx.com/v1/users/login"
-        login_url_full = urljoin(base_config.base_url, '/v1/users/login')
+        login_url_full = urljoin(base_config.base_url, base_config.login_url)
         payload = {"username": username, "password": password}
-        logger.debug(f'login {login_url_full=} {payload=}')
+        logger.debug(f'login {login_url_full=} username={username!r}')
         session = requests.session()
         if not self.need_login:
             return session
         # TODO:  Please Improve the login section, usually need to update headers as required
-        response = session.request("POST", login_url_full, json=payload, 
-                                   headers=self.headers, timeout=5, verify=False)
+        response = session.request("POST", login_url_full, json=payload,
+                                   headers=self.headers, timeout=base_config.login_timeout,
+                                   verify=base_config.verify_ssl)
         cookies = response.cookies.get_dict()
         if cookies:
             if 'session' in cookies:
@@ -137,56 +139,11 @@ class AppApiBase(object):
                                                        data=payload_data,
                                                        json=payload_json,
                                                        files=self.files,
-                                                       timeout=60,
+                                                       timeout=base_config.request_timeout,
                                                        # proxies={"https": "http://127.0.0.1:9999"},
-                                                       verify=False,
+                                                       verify=base_config.verify_ssl,
                                                        headers=self.headers)
-            status_code = r.status_code
-            response_length = len(r.content)
-            response_time = r.elapsed.total_seconds()
-            finish_time = datetime.datetime.now().strftime('%Y%m%d-%H:%M:%S')
-            tmp_dct = {}
-            try:
-                response_json = r.json()
-            except (requests.exceptions.JSONDecodeError, ValueError) as err:
-                response_json = {'response_text': r.text}
-                logger.exception(f'json loads failed.')
-                logger.error(f'full_url: {self.full_url}')
-                logger.error(f'payload_dict = {self.payload_dict}')
-                logger.error(f'method: {self.http_method}')
-                logger.error(f'data_type: {self.data_type}')
-                json_failed_error_msg = f'response.json() failed: {err} \nresponse text:\n{r.text}\n'
-                logger.error(f'{json_failed_error_msg=}')
-                tmp_dct['error_request'] = json_failed_error_msg
-            if status_code != 200:
-                logger.warning(f'warning: request status_code is {status_code}.')
-            logger.info(f'full_url: {self.full_url}')
-            logger.info(f'params_dct: {self.params_dict}')
-            logger.info(f'http_method: {self.http_method}')
-            logger.info(f'data_type: {self.data_type}')
-            logger.info(f'payload_dct: {self.payload_dict}')
-            logger.info(f'status_code: {r.status_code}')
-            logger.info(f'{response_json=}')
-            logger.info(f'{response_time=}')
-            response_text = json.dumps(response_json, ensure_ascii=False)
-            api_content = [self.request_url,
-                           self.http_method.upper(),
-                           self.data_type,
-                           self.params_str,
-                           self.payload_str,
-                           self.request_length,
-                           status_code,
-                           response_text,
-                           response_length,
-                           response_time,
-                           finish_time]
-            request_info_dct = dict(zip(csv_headers, api_content))
-            write_csv.record_request_csv(csvfile_path=csvfile_path,
-                                         csv_row_data=request_info_dct,
-                                         csv_headers=csv_headers)
-            request_info_dct.update(tmp_dct)
-            request_info_dct['response_data'] = response_json
-        except Exception as err:
+        except requests.RequestException as err:
             logger.error(f'{err=}')
             logger.error(f'{self.full_url=}')
             api_content = [self.request_url,
@@ -208,8 +165,55 @@ class AppApiBase(object):
             request_info_dct.update({'error_request': str(err),
                                      'response_data': str(err)
                                      })
-        finally:
             logger.info(f'{request_info_dct=}')
+            return request_info_dct
+
+        status_code = r.status_code
+        response_length = len(r.content)
+        response_time = r.elapsed.total_seconds()
+        finish_time = datetime.datetime.now().strftime('%Y%m%d-%H:%M:%S')
+        tmp_dct = {}
+        try:
+            response_json = r.json()
+        except (requests.exceptions.JSONDecodeError, ValueError) as err:
+            response_json = {'response_text': r.text}
+            logger.exception(f'json loads failed.')
+            logger.error(f'full_url: {self.full_url}')
+            logger.error(f'payload_dict = {self.payload_dict}')
+            logger.error(f'method: {self.http_method}')
+            logger.error(f'data_type: {self.data_type}')
+            json_failed_error_msg = f'response.json() failed: {err} \nresponse text:\n{r.text}\n'
+            logger.error(f'{json_failed_error_msg=}')
+            tmp_dct['error_request'] = json_failed_error_msg
+        if status_code != 200:
+            logger.warning(f'warning: request status_code is {status_code}.')
+        logger.info(f'full_url: {self.full_url}')
+        logger.info(f'params_dct: {self.params_dict}')
+        logger.info(f'http_method: {self.http_method}')
+        logger.info(f'data_type: {self.data_type}')
+        logger.info(f'payload_dct: {self.payload_dict}')
+        logger.info(f'status_code: {r.status_code}')
+        logger.info(f'{response_json=}')
+        logger.info(f'{response_time=}')
+        response_text = json.dumps(response_json, ensure_ascii=False)
+        api_content = [self.request_url,
+                       self.http_method.upper(),
+                       self.data_type,
+                       self.params_str,
+                       self.payload_str,
+                       self.request_length,
+                       status_code,
+                       response_text,
+                       response_length,
+                       response_time,
+                       finish_time]
+        request_info_dct = dict(zip(csv_headers, api_content))
+        write_csv.record_request_csv(csvfile_path=csvfile_path,
+                                     csv_row_data=request_info_dct,
+                                     csv_headers=csv_headers)
+        request_info_dct.update(tmp_dct)
+        request_info_dct['response_data'] = response_json
+        logger.info(f'{request_info_dct=}')
         return request_info_dct
 
 

@@ -19,11 +19,11 @@ import shutil
 from loguru import logger
 import argparse
 parser = argparse.ArgumentParser(description="main framework")
-parser.add_argument('run_env', nargs='?', choices=['test', 'prod'], default=None,
-                    help='运行环境：test/prod，支持位置参数，如 python run_api_cases.py test'
+parser.add_argument('run_env', nargs='?', default=None,
+                    help='运行环境名称（需在 config/config.yaml 中配置，如 test/prod/staging），支持位置参数，如 python run_api_cases.py test；'
                          '不传则使用 config/config.yaml 中 run_env 指定的环境')
-parser.add_argument('-run_env', dest='run_env_flag', choices=['test', 'prod'], default=None,
-                    help='运行环境：test/prod（与位置参数等价，同时传入时位置参数优先）, 如 python run_api_cases.py -run_env prod')
+parser.add_argument('-run_env', dest='run_env_flag', default=None,
+                    help='运行环境名称（与位置参数等价，同时传入时位置参数优先），如 python run_api_cases.py -run_env prod')
 args = parser.parse_args()
 # 命令行指定的运行环境必须写入环境变量，config.base_config 只在 import 时读取一次，
 # 若不写入 os.environ，-run_env / 位置参数将完全不会生效。
@@ -69,8 +69,8 @@ if __name__ == '__main__':
     try:
         case_extra_lsts: list[list[str]] = [case_extra, ] if case_extra else base_config.case_pytest_lst
     except Exception as err:
-        logger.debug(err)
-        sys.exit()
+        logger.error(f'Failed to load pytest case arguments: {err}')
+        sys.exit(1)
     logger.info(f'{case_extra_lsts=}')
     logger.info(f'The_Server = {base_config.base_url}')
     logger.info(f'Test_account = {base_config.username}')

@@ -3,6 +3,12 @@ run_env: test
 
 is_CI_server: false
 
+# HTTP client settings (can also be overridden per environment)
+verify_ssl: false
+request_timeout: 20
+login_timeout: 5
+login_url: '/v1/users/login'
+
 # URL substrings to skip during CSV case parsing
 skip_urls:
     - '/users/updateBasicInfo'
