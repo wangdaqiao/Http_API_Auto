@@ -11,7 +11,11 @@ import os
 import time
 import pytest
 from loguru import logger
-from bases.jsonschema_handle import schema_from_jsonfile, jsonschema_validate
+from bases.jsonschema_handle import (
+    attach_request_response,
+    jsonschema_validate,
+    schema_from_jsonfile,
+)
 from utils import csv_parse
 from utils import common_funs
 from utils import handle_request
@@ -27,10 +31,12 @@ logfile = os.path.join(base_config.logs_dir, f'API_{base_config.date_hour_minute
 cases_total: list = csv_parse.cases_from_csv_dir(csv_dir=cur_dir, username=username)
 case_ids = common_funs.case_ids_define(cases_total)
 vars_dct = {}
+_module_start_time: float | None = None
 
 
 def setup_module():
-    vars_dct['t1'] = time.time()
+    global _module_start_time
+    _module_start_time = time.time()
     common_funs.add_file_logger(logfile)
     logger.info(f'{cases_total=}')
     logger.info(f'case number: {len(cases_total)}')
@@ -39,9 +45,9 @@ def setup_module():
 
 def teardown_module():
     logger.info('teardown_module starts.')
-    t2 = time.time()
     logger.info(f'{username=}')
-    logger.info(f'cost time: {t2 - vars_dct.get("t1")} s')
+    if _module_start_time is not None:
+        logger.info(f'cost time: {time.time() - _module_start_time} s')
     common_funs.remove_file_logger(logfile)
 
 
@@ -67,26 +73,29 @@ class TestSuite_01_FeatureB_Admin_User(object):
                                                               vars_dct=vars_dct,
                                                               caller_file=__file__)
         response_data: dict = request_info.get('response_data')
-        # step 2: extract variables
-        if var_extract:
-            logger.info(f'before {vars_dct=}')
-            # extract_vars 原地写入 vars_dct（返回值就是 vars_dct 本身），无需再 update 一次
-            handle_request.extract_vars(response_data=response_data, var_extract=var_extract, vars_dct=vars_dct)
-            # If any other special process -> TODO
-            logger.info(f'extract vars after: {vars_dct=}')
-        # step 3: json schema validate
-        schema_check_result = True
-        if schema is not None:
-            schema_check_result = jsonschema_validate(response_data=response_data, schema=schema, request_info=request_info)
-        # step 4: status code check
+        attach_request_response(request_info=request_info, response_data=response_data)
+        # step 2: json schema validate
+        schema_check_result, schema_err_msg = (
+            jsonschema_validate(response_data=response_data, schema=schema)
+            if schema is not None
+            else (True, '')
+        )
+        # step 3: assertions
         assert request_info.get('status_code') in status_code_expect_lst, (
             f"status code is {request_info.get('status_code')}, it should be in {status_code_expect_lst}, "
             f"url: {case_data.get('request_url')}"
         )
         assert schema_check_result, (
             f'response data does not match json schema, url: {case_data.get("request_url")}, '
-            f'json_schema_file: {json_schema_file}'
+            f'json_schema_file: {json_schema_file}\n{schema_err_msg}'
         )
+        # step 4: extract variables only after response assertions pass
+        if var_extract:
+            logger.info(f'before {vars_dct=}')
+            # extract_vars 原地写入 vars_dct（返回值就是 vars_dct 本身），无需再 update 一次
+            handle_request.extract_vars(response_data=response_data, var_extract=var_extract, vars_dct=vars_dct)
+            # If any other special process -> TODO
+            logger.info(f'extract vars after: {vars_dct=}')
         # assert request_info.get('response_time') <= 10.0
         time.sleep(0.1)
         logger.debug('*' * 10)

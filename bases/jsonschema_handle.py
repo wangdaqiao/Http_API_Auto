@@ -68,72 +68,87 @@ def schema_from_jsonfile(json_schema_file_name) -> dict:
     return schema
 
 
-def jsonschema_validate(response_data=None, schema: dict = None, request_info: dict = None) -> bool:
-    check_result = False
+def format_request_response(request_info: dict | None = None, response_data=None) -> str:
+    """Format HTTP request and response details into a readable text block."""
     if request_info:
-        params_dict: dict = request_info.get('params_dct')
-        payload_dict: dict = request_info.get('payload_dct')
-        payload_str: str = request_info.get('payload')
+        params_dict: dict | None = request_info.get('params_dct')
+        payload_dict: dict | None = request_info.get('payload_dct')
+        payload_str: str | None = request_info.get('payload')
+        if response_data is None:
+            response_data = request_info.get('response_data')
     else:
         params_dict = None
         payload_dict = None
         payload_str = None
-    msg = ''
+
+    parts = []
+    if request_info:
+        parts.append(f'request_url: {request_info.get("request_url")}')
+        parts.append(f'method: {request_info.get("method")}')
+        parts.append(f'data_type: {request_info.get("data_type")}')
+        parts.append(f'status_code: {request_info.get("status_code")}')
+    parts.append(f'params_dict: {params_dict}')
+    if isinstance(params_dict, dict) and params_dict:
+        params_urlencode = parse.urlencode(params_dict, doseq=True)
+        parts.append(f'params_urlencode: ?{params_urlencode}')
+    parts.append(f'payload_dict: {payload_dict}')
+    if payload_str:
+        parts.append(f'payload_str: {payload_str}')
+    if request_info and 'error_request' in request_info:
+        parts.append(f'error_request: {request_info.get("error_request")}')
+    else:
+        parts.append(f'response_data: {response_data}')
+    if request_info:
+        parts.append(f'response_time: {request_info.get("response_time")}')
+        parts.append(f'finish_time: {request_info.get("finish_time")}')
+    return '\n---------------\n'.join(parts)
+
+
+def attach_request_response(request_info: dict | None = None, response_data=None) -> None:
+    """Attach HTTP request & response details to Allure unconditionally."""
+    body = format_request_response(request_info=request_info, response_data=response_data)
+    allure.attach(
+        body=body,
+        name="request & response info",
+        attachment_type=allure.attachment_type.TEXT,
+        extension="txt",
+    )
+
+
+def jsonschema_validate(response_data=None, schema: dict = None, request_info: dict = None) -> tuple[bool, str]:
+    check_result = False
+    err_msg = ''
     try:
         if isinstance(schema, str):
             schema = json.loads(schema)
         validate(response_data, schema)
     except json.JSONDecodeError as err:
         logger.error(err)
-        msg += f"invalid json schema string：\n{err}"
+        err_msg = f"invalid json schema string:\n{err}"
     except SchemaError as err:
-        msg += "schema error：\n：Error Location: {}\n".format(" --> ".join(str(x) for x in err.path))
-        msg += "prompt msg：{}".format(err.message)
+        err_msg = "schema error:\nError Location: {}\nprompt msg: {}".format(
+            " --> ".join(str(x) for x in err.path), err.message
+        )
     except ValidationError as err:
-        msg += "json data schema validation failure：\n"
-        msg += "Error Fields：{}\n".format(" --> ".join(str(x) for x in err.path))
-        msg += "prompt msg：{}".format(err.message)
+        err_msg = "json data schema validation failure:\nError Fields: {}\nprompt msg: {}".format(
+            " --> ".join(str(x) for x in err.path), err.message
+        )
     else:
-        msg += 'Success!'
         check_result = True
     finally:
-        if request_info:
-            # allure.attach(f'{request_info.get("request_url")} {request_info.get("method")}', "request url & method")
-            msg += f'\n---------------\nrequest_url: {request_info.get("request_url")}'
-            msg += f'\n---------------\nmethod: {request_info.get("method")}'
-            msg += f'\n---------------\ndata_type: {request_info.get("data_type")}'
-            msg += f'\n---------------\nstatus_code: {request_info.get("status_code")}'
-        msg += f'\n---------------\nparams_dict: {params_dict}'
-        if isinstance(params_dict, dict) and params_dict:
-            params_urlencode = parse.urlencode(params_dict, doseq=True)
-            msg += f'\n---------------\nparams_urlencode: ?{params_urlencode}'
-        msg += f'\n---------------\npayload_dict: {payload_dict}'
-        if payload_str:
-            msg += f'\n---------------\npayload_str: {payload_str}'
-        if request_info and 'error_request' in request_info:
-            msg += f'\n---------------\nerror_request: {request_info.get("error_request")}'
-        else:
-            msg += f'\n---------------\nresponse_data: {response_data}'
+        msg = 'Success!' if check_result else err_msg
+        if request_info is not None:
+            msg += '\n---------------\n' + format_request_response(
+                request_info=request_info, response_data=response_data
+            )
         msg += f'\n---------------\njson_schema: {schema}'
-        if request_info:
-            msg += f'\n---------------\nresponse_time: {request_info.get("response_time")}'
-            msg += f'\n---------------\nfinish_time: {request_info.get("finish_time")}'
-        # logger.debug(f'{msg=}')
-        if check_result:
-            allure.attach(
-                body=f"{msg}",
-                name="jsonschema validate success msg",
-                attachment_type=allure.attachment_type.TEXT,
-                extension="txt",
-            )
-        else:
-            allure.attach(
-                body=f"{msg}",
-                name="jsonschema validate failure msg",
-                attachment_type=allure.attachment_type.TEXT,
-                extension="txt",
-            )
-    return check_result
+        allure.attach(
+            body=msg,
+            name="jsonschema validate success msg" if check_result else "jsonschema validate failure msg",
+            attachment_type=allure.attachment_type.TEXT,
+            extension="txt",
+        )
+    return check_result, err_msg
 
 
 if __name__ == '__main__':
@@ -141,5 +156,5 @@ if __name__ == '__main__':
     # pprint(schema)
     data_main = {}
     schema = {}
-    result = jsonschema_validate(response_data=data_main, schema=schema)
-    logger.debug(result)
+    result, err_msg = jsonschema_validate(response_data=data_main, schema=schema)
+    logger.debug(f'{result=}, {err_msg=}')
