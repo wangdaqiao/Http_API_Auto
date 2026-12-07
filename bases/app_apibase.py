@@ -11,9 +11,6 @@ import urllib3
 import requests
 from loguru import logger
 import csv
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(cur_dir)
-sys.path.append(project_root_dir)
 from config import base_config
 from utils import write_csv
 

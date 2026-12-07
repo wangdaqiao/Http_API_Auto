@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
 
-import sys
-from pprint import pprint
 import os
-import time
 from jsonschema import validate, SchemaError, ValidationError
 from loguru import logger
 from urllib import parse

@@ -8,14 +8,10 @@
 '''
 
 import os
-import sys
 from datetime import datetime
 import socket
 import pandas as pd
 from loguru import logger
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(cur_dir)
-sys.path.append(project_root_dir)
 from config import base_config
 
 _registered_logfile_handlers: dict[str, int] = {}

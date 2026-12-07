@@ -8,13 +8,9 @@
 """
 
 import os
-import sys
 import pandas as pd
 from loguru import logger
 from ast import literal_eval
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(cur_dir)
-sys.path.append(project_root_dir)
 from config import base_config
 
 
@@ -50,7 +46,6 @@ def cases_from_csvfile(csvfile, username=None) -> list:
         row['request_url'] = request_url
         http_method = str(row.get('method', '')).strip().lower()
         row['http_method'] = http_method
-        row['case_id'] = f"{index}_{request_url}_{http_method}"
         # filter priority
         priority_str = str(row.get('priority', '')).strip() or 'p1'
         if priority_str not in priorities:

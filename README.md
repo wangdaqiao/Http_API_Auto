@@ -61,7 +61,7 @@
 ### 用法
 1. 安装 Python 3.10+
 2. 下载代码。
-3. 在当前文件夹中，运行 `pip install -r requirement.txt` 安装依赖包
+3. 在当前文件夹中，运行 `pip install -r requirements.txt` 安装依赖包
 4. 通过[“allure2”](https://github.com/allure-framework/allure2)安装 allure 2.1.38+
 5. 参考“config”子文件夹中的`config_sample.yaml`生成`config.yaml`文件，并进行配置。 
 6. 如果是想体验下效果，可先进入 [flask demo](Assist-Tools/flask_http_server_demo) 目录，执行 `python app.py` 命令在本地启动一个http测试服务端，否则请忽略。 

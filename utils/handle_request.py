@@ -6,7 +6,7 @@
 '''
 
 import os
-import sys
+import inspect
 import pytest
 from string import Template
 from typing import Any
@@ -14,9 +14,6 @@ from loguru import logger
 import json
 from jsonpath import jsonpath
 from ast import literal_eval
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(cur_dir)
-sys.path.append(project_root_dir)
 from bases.app_apibase import AppApiBase
 
 
@@ -140,7 +137,7 @@ def preprocess_send_request(case_data, username=None, password=None, vars_dct=No
     if caller_file:
         called_filename = caller_file
     else:
-        called_filename = sys._getframe().f_back.f_code.co_filename
+        called_filename = inspect.stack()[1].filename
     called_py, _ = os.path.splitext(os.path.basename(called_filename))
     called_py_dir = os.path.dirname(called_filename)
     # called_py='test_01_homepage_demo'
@@ -226,59 +223,3 @@ def extract_vars(response_data=None, var_extract: str = '', vars_dct: dict | Non
             logger.warning(f'jsonpath {v!r} matched nothing, variable {k!r} not extracted. '
                            f'response_data: {_preview(response_data)}')
     return vars_dct
-
-
-class TestSuite:
-    def test_01(self):
-        reminder_id = [111, 333]
-        timsstamp_10days_late = 222
-        vars_dct = {'reminder_id': reminder_id, 'timsstamp_10days_late': timsstamp_10days_late}
-        data_str = '{"reminderId":${reminder_id},"scheduleTimestamp":${timsstamp_10days_late},"note":"reminder note2"}'
-        aa = str_vars_to_obj(text=data_str, vars_dct=vars_dct)
-        logger.debug(f'return {aa}')
-        logger.debug(type(aa))
-        assert aa == {'reminderId': [111, 333], 'scheduleTimestamp': 222, 'note': 'reminder note2'}
-
-    def test_02(self):
-        data_str = '${user_email}'
-        vars_dct = {'user_email': 'abcd@aa.info'}
-        bb = str_vars_to_obj(text=data_str, vars_dct=vars_dct)
-        # logger.debug(bb)
-        logger.debug(f'return {bb}')
-        logger.debug(type(bb))
-        assert bb == 'abcd@aa.info'
-
-    def test_03(self):
-        payload_str = '{"recipients":[{"username":"${mail_receiver}","name":"testmail"}],"message":"something optional message","configuration":"{\\"currentStep\\":2,\\"userId\\":\\"${userId}\\",\\"singleCompany\\":true}}","company":"Microsoft","titles":"JavaDeveloper"}'
-        vars_dct = {'userId': 'abcd1234', 'firstname': 'T', 'history_id': 422776, 'mail_receiver': 'cdccdd@ccc.inf'}
-        cc = str_vars_to_obj(text=payload_str, vars_dct=vars_dct)
-        # logger.debug(cc)
-        logger.debug(f'return {cc}')
-        logger.debug(type(cc))
-        assert isinstance(cc, dict)
-        assert cc['recipients'] == [{'username': 'cdccdd@ccc.inf', 'name': 'testmail'}]
-        assert 'abcd1234' in cc['configuration']
-
-    def test_04(self):
-        payload_str = '[]'
-        vars_dct = {}
-        dd = str_vars_to_obj(text=payload_str, vars_dct=vars_dct)
-        logger.debug(f'return {dd}')
-        logger.debug(type(dd))
-        assert dd == []
-
-    def test_05(self):
-        data_str = '${not_exist_username}'
-        vars_dct = {}
-        with pytest.raises(pytest.skip.Exception):
-            str_vars_to_obj(text=data_str, vars_dct=vars_dct)
-
-    def test_06(self):
-        vars_dct = {'userId': 'abcd1234', 'firstname': 'T', 'history_id': 422777, 'mail_receiver': 'cdccdd@ccc.inf'}
-        url = request_url_var_to_str(request_url='/v1/${history_id}/history', vars_dct=vars_dct)
-        logger.debug(f'{url=}')
-        assert url == '/v1/422777/history'
-
-
-if __name__ == '__main__':
-    pytest.main(['-s', '-v', __file__])

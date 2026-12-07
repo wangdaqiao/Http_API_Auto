@@ -8,17 +8,16 @@
 """
 
 import os
-import sys
 import glob
 import json
 import socket
 from collections import defaultdict
 from loguru import logger
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(cur_dir)
-sys.path.append(project_root_dir)
 from config import base_config
 from utils import common_funs
+
+cur_dir = os.path.dirname(__file__)
+project_root_dir = os.path.dirname(cur_dir)
 
 
 date_hour_minute_str = base_config.date_hour_minute_str
@@ -33,10 +32,8 @@ def analyze_allure_report(allure_xml_dir="report/xml"):
     logger.info(f'{allure_xml_dir=}')
     json_files = glob.glob(f'{allure_xml_dir}/*-result.json')
     # logger.debug(json_files)
-    total_times = 0
     case_result_dct = defaultdict(dict)
     for jsonfile in json_files:
-        total_times += 1
         with open(jsonfile, 'r', encoding='utf-8') as f:
             jdata = json.load(f)
         status_case = jdata.get('status')

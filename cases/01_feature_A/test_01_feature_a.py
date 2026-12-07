@@ -8,18 +8,16 @@
 """
 
 import os
-import sys
 import time
 import pytest
 from loguru import logger
-cur_dir = os.path.dirname(__file__)
-project_root_dir = os.path.dirname(os.path.dirname(cur_dir))
-sys.path.append(project_root_dir)
 from bases.jsonschema_handle import schema_from_jsonfile, jsonschema_validate
 from utils import csv_parse
 from utils import common_funs
 from utils import handle_request
 from config import base_config
+
+cur_dir = os.path.dirname(__file__)
 
 username = base_config.username
 password = base_config.password
@@ -55,15 +53,16 @@ class TestSuite_01_FeatureA_APIs(object):
     @pytest.mark.runall
     @pytest.mark.m1
     def test_01_feature_a_api(case_data):
-        func_name = sys._getframe().f_code.co_name
-        logger.info(f'{func_name} begin. {case_data=}')
+        logger.info(f'test_01_feature_a_api begin. {case_data=}')
         json_schema_file: str = case_data.get('json_schema_file')
         schema: dict | None = schema_from_jsonfile(json_schema_file) if json_schema_file else None
         status_code_expect_lst = case_data.get('status_code')
         var_extract = case_data.get('var_extract')
         logger.debug(f'extract vars before {vars_dct=}')
         # step 1: send http request
-        request_info = handle_request.preprocess_send_request(case_data, username=username, password=password, vars_dct=vars_dct)
+        request_info = handle_request.preprocess_send_request(
+            case_data, username=username, password=password, vars_dct=vars_dct, caller_file=__file__
+        )
         response_data: dict = request_info.get('response_data')
         status_code = request_info.get('status_code')
         # step 2: extract variables
